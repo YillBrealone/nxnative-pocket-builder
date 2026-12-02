@@ -1376,6 +1376,23 @@ jobs:
                   "int mtl_fps_target(void) {",
                   'int mtl_fps_target(void) { const char *ft = getenv("DM_FPS_TARGET"); if (ft && *ft) { int v = atoi(ft); if (v == 30 || v == 60 || v == 120) return v; }',
               )
+              # LEGO A12Z diagnostic: trace exact integer/half vertex-input path; no rendering behavior changes.
+              diag_old = "        if (vconv_wanted(rf, v, k, on) && nconv < VCONV_MAX) {"
+              diag_new = (
+                  "        int lego_vin_diag = !strcmp(vs->key, \"83c408006877e489_b\");\n"
+                  "        int lego_vin_wanted = vconv_wanted(rf, v, k, on);\n"
+                  "        if (lego_vin_diag) MLOG(\"[LEGO-VIN] vs=%s v=%d nvn_attr=%d metal_loc=%d fmt=0x%x mtl_fmt=%lu declared_ct=%d effective_ct=%d shadow_on=%d shadow_loc=%d wanted=%d conv_slots=%d/%d\", vs->key, v, a, loc, a < 16 ? k->attr[a].fmt : 0, (unsigned long)vf, rf->v[v].ct, ct, on, at, lego_vin_wanted, nconv, VCONV_MAX);\n"
+                  "        if (lego_vin_wanted && nconv < VCONV_MAX) {"
+              )
+              if "[LEGO-VIN]" not in txt:
+                  assert txt.count(diag_old) == 1, "vertex conversion branch changed; refusing diagnostic patch"
+                  txt = txt.replace(diag_old, diag_new, 1)
+                  raw_old = "        vf = vfmt_for_ct(vf, ct, k->attr[a].fmt);"
+                  raw_new = (raw_old + "\n"
+                      "        if (lego_vin_diag) MLOG(\"[LEGO-VIN] RAW fallback final_mtl_fmt=%lu\", (unsigned long)vf);")
+                  assert txt.count(raw_old) == 1, "raw vertex-format fallback changed; refusing diagnostic patch"
+                  txt = txt.replace(raw_old, raw_new, 1)
+                  print("Installed LEGO-only vertex-input decision tracing (no behavior changes).")
               nvn_mtl_m.write_text(txt, encoding="utf-8")
 
           hle_gl_m = Path("dm/gfx/gl/hle_gl.m")

@@ -2847,7 +2847,7 @@ jobs:
           p = Path('dm/gfx/nvn/nvn_mtl.m')
           txt = p.read_text(encoding='utf-8')
           old = '        if (vconv_wanted(rf, v, k, on) && nconv < VCONV_MAX) {'
-          if '[LEGO-VIN]' not in txt:
+          if '[LEGO-VIN] vs=' not in txt:
               if txt.count(old) != 1:
                   raise SystemExit('LEGO vertex diagnostic anchor mismatch; refusing source edit')
               new = (
@@ -2861,10 +2861,14 @@ jobs:
               if txt.count(raw) != 1:
                   raise SystemExit('LEGO raw-format fallback anchor mismatch; refusing source edit')
               txt = txt.replace(raw, raw + '\n        if (lego_vin_diag) MLOG("[LEGO-VIN] RAW fallback final_mtl_fmt=%lu", (unsigned long)vf);', 1)
-              p.write_text(txt, encoding='utf-8')
-              print('Installed LEGO-only vertex-input diagnostics after source audits; no rendering behavior changed.')
-          else:
-              print('LEGO vertex-input diagnostics already present; no duplicate patch applied.')
+          init_old = '    if (g_dev) return;\n    const char *vbc = getenv("DM_NVN_VBUF_CACHE");'
+          if 'DIAGNOSTIC ACTIVE' not in txt:
+              if txt.count(init_old) != 1:
+                  raise SystemExit('LEGO diagnostic startup anchor mismatch; refusing source edit')
+              init_new = '    if (g_dev) return;\n    const char *lego_vin_env = getenv("DM_LEGO_VIN_DIAG");\n    if (lego_vin_env && !strcmp(lego_vin_env, "1")) MLOG("[LEGO-VIN] DIAGNOSTIC ACTIVE shader=83c408006877e489_b; this marker proves the patched renderer reached mtl_init");\n    const char *vbc = getenv("DM_NVN_VBUF_CACHE");'
+              txt = txt.replace(init_old, init_new, 1)
+          p.write_text(txt, encoding='utf-8')
+          print('Installed LEGO diagnostic startup marker and targeted vertex-input tracing after source audits; rendering behavior unchanged.')
           PY_LEGO_VIN
 
       - name: Test settings and CPU motion regressions (no game data)
@@ -3827,7 +3831,7 @@ jobs:
                 exit 1
               fi
               GPU_DIAG_ENV="$RUNNER_TEMP/lego-a12z-gpu-diagnostic.env"
-              printf 'DM_NVN_CUT=0\nDM_NVN_PASSDUMP=1140-1200\n' > "$GPU_DIAG_ENV"
+              printf 'DM_NVN_CUT=0\nDM_NVN_PASSDUMP=1140-1200\nDM_LEGO_VIN_DIAG=1\n' > "$GPU_DIAG_ENV"
               BUILD_ARGS+=(--env-file "$GPU_DIAG_ENV")
               echo "LEGO A12Z diagnostic: DM_NVN_CUT=0; targeted render-pass/resource diagnostics enabled for frames 1140-1200. Verify both settings in startup/pass logs."
             fi
@@ -4132,7 +4136,7 @@ jobs:
                 exit 1
               fi
               GPU_DIAG_ENV="$RUNNER_TEMP/lego-a12z-gpu-diagnostic.env"
-              printf 'DM_NVN_CUT=0\nDM_NVN_PASSDUMP=1140-1200\n' > "$GPU_DIAG_ENV"
+              printf 'DM_NVN_CUT=0\nDM_NVN_PASSDUMP=1140-1200\nDM_LEGO_VIN_DIAG=1\n' > "$GPU_DIAG_ENV"
               BUILD_ARGS+=(--env-file "$GPU_DIAG_ENV")
               echo "LEGO A12Z diagnostic: DM_NVN_CUT=0; targeted render-pass/resource diagnostics enabled for frames 1140-1200. Verify both settings in startup/pass logs."
             fi

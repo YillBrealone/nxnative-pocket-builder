@@ -1550,7 +1550,7 @@ jobs:
                   )
                   .replace(
                       "\tDM_GAME_FPS_TARGET\tDM_GAME_FPS_TARGET!=0\tGame\tFrame rate",
-                      "\t60|DM_GAME_FPS_TARGET\talways\tGame\tFrame rate",
+                      "\t30|DM_GAME_FPS_TARGET\talways\tGame\tFrame rate",
                   )
                   .replace(
                       "DM_RENDER_SCALE\trange\t0.5:1.0:0.05\t1.0\tfixups:RENDER_SCALE\tGame\tRender scale\t\tlevel=basic",

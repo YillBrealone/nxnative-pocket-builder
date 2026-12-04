@@ -1,0 +1,76 @@
+name: Track upstream - NX2Apple
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 8 * * *'
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  propose-pin-update:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the selected builder branch
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.ref }}
+          persist-credentials: true
+
+      - name: Find latest upstream commit and update only NX2Apple checkout pins
+        id: update
+        env:
+          TARGET_BRANCH: ${{ github.ref_name }}
+          UPSTREAM_REPO: LNPANDY/NX2Apple
+          UPSTREAM_BRANCH: main
+        run: |
+          set -euo pipefail
+          SHA="$(curl -fsSL -H 'Accept: application/vnd.github+json' -H 'X-GitHub-Api-Version: 2022-11-28' "https://api.github.com/repos/$UPSTREAM_REPO/commits/$UPSTREAM_BRANCH" | jq -r .sha)"
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          export SHA
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          repo = os.environ['UPSTREAM_REPO']
+          sha = os.environ['SHA']
+          changed = []
+          for path in Path('.github/workflows').glob('*.yml'):
+              lines = path.read_text().splitlines(keepends=True)
+              for i, line in enumerate(lines):
+                  if line.strip() != f'repository: {repo}':
+                      continue
+                  for j in range(i + 1, min(i + 10, len(lines))):
+                      if lines[j].lstrip().startswith('ref:'):
+                          indent = lines[j][:len(lines[j])-len(lines[j].lstrip())]
+                          lines[j] = f'{indent}ref: {sha}\n'
+                          changed.append(str(path)); break
+              path.write_text(''.join(lines))
+          if not changed:
+              raise SystemExit(f'No checkout ref for {repo} found in .github/workflows/*.yml')
+          print(f'Updated {repo} pin in: ' + ', '.join(sorted(set(changed))))
+          PY
+
+      - name: Open a candidate update PR against the selected branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_BRANCH: ${{ github.ref_name }}
+          UPSTREAM_SHA: ${{ steps.update.outputs.sha }}
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- .github/workflows; then
+            echo "NX2Apple is already pinned to $UPSTREAM_SHA on $TARGET_BRANCH."
+            exit 0
+          fi
+          BOT_BRANCH="automation/nx2apple-${UPSTREAM_SHA:0:12}-${TARGET_BRANCH}"
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git checkout -b "$BOT_BRANCH"
+          git add .github/workflows/*.yml
+          git commit -m "Track NX2Apple upstream ${UPSTREAM_SHA:0:12}"
+          git push origin "$BOT_BRANCH"
+          gh pr create --base "$TARGET_BRANCH" --head "$BOT_BRANCH" \
+            --title "Candidate NX2Apple update to ${UPSTREAM_SHA:0:12}" \
+            --body "Updates only the NX2Apple checkout pin to upstream main at $UPSTREAM_SHA. Existing source guards are unchanged. Manually run the builder on this PR branch; merge only after compatibility and device tests pass."

@@ -143,8 +143,7 @@ jobs:
           repository: widmonstertony/nxnative
           persist-credentials: false
           # Keep the legacy renderer and its shader translator on the same tested source revision.
-          # Isolated candidate for lego-a12z-engine-upgrade-test only.
-          ref: 117bfe2bc5e858e1d6d9f899b84b7600577c565d
+          ref: b5ac83de5c3c01ab30b3e0dbac8eaf32fe2f9b14
 
       - name: Set up Python
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5

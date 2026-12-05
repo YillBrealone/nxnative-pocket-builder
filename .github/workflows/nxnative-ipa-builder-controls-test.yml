@@ -148,7 +148,7 @@ jobs:
           repository: widmonstertony/nxnative
           persist-credentials: false
           # Keep this renderer and its translator together, as in the main workflow.
-          ref: b5ac83de5c3c01ab30b3e0dbac8eaf32fe2f9b14
+          ref: 117bfe2bc5e858e1d6d9f899b84b7600577c565d
 
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0

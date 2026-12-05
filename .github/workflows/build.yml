@@ -2776,8 +2776,10 @@ jobs:
               actual = {p: hashlib.sha256((root / p).read_bytes()).hexdigest() for p in paths}
               matches = [name for name, hashes in EXPECTED.items() if hashes == actual]
               if not matches:
+                  details = '\\n'.join(f'  {p}: {actual[p]}' for p in paths)
                   raise RuntimeError('Pocket update: source set does not match an audited engine/workflow. '
-                                     'Unknown changes or a repeated patch; refusing to modify sources.')
+                                     'Unknown changes or a repeated patch; refusing to modify sources. '
+                                     'Observed source hashes (for review; not auto-accepted):\\n' + details)
               result = dict(original)
               fusion = 'dm/host/motion_fusion.h'
               result[fusion] += MOTION_HELPER

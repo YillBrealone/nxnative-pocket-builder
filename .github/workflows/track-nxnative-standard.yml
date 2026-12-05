@@ -17,6 +17,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ github.ref }}
+          token: ${{ secrets.UPSTREAM_TRACKER_TOKEN }}
           persist-credentials: true
 
       - name: Find latest upstream commit and update only standard nxnative checkout pins
@@ -55,7 +56,7 @@ jobs:
 
       - name: Open a candidate update PR against the selected branch
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.UPSTREAM_TRACKER_TOKEN }}
           TARGET_BRANCH: ${{ github.ref_name }}
           UPSTREAM_SHA: ${{ steps.update.outputs.sha }}
         run: |

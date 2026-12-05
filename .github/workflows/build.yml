@@ -171,7 +171,7 @@ jobs:
           done
           rm -rf engine
 
-      - name: Apply fs ReadFile EFAULT retry fix (v2)
+      - name: Apply fs ReadFile EFAULT retry fix (v3, read_at helper)
         # LEGO Marvel Super Heroes spent all 8 retries of the engine's fs ReadFile EFAULT loop without
         # reading a byte ("prepared again at +0", then "failed at +0 (EFAULT)"); the SDK saw an fs error
         # and the guest crashed (main+0x270dd8 on A12Z, main+0x271850 on A19 Pro). v2 retries per stalled
@@ -285,53 +285,63 @@ jobs:
                   return text, ["already patched (idempotent, nothing to do)"]
 
               before = balance(text)
-              keeps = text.count('err_res("pread"')
+              # The EFAULT retry loop lives in read_at(), not h_fs_ReadFile().
+              fn = text.find("static Result read_at(")
+              if fn < 0:
+                  raise SystemExit("hle_fs_readfile_retry: no static Result read_at(...) helper; refusing to edit.")
+              fn_end = text.find("\n}", fn)
+              if fn_end < 0:
+                  raise SystemExit("hle_fs_readfile_retry: could not find the end of read_at(); refusing to edit.")
+              body = text[fn:fn_end]
 
-              # 1. Retry state next to the existing counter.
-              m = re.search(r"^(?P<indent>[ \t]*)(?P<decl>[^\n]*\bint reprep = 0\b[^\n]*)$", text, re.M)
-              if not m:
-                  raise SystemExit(
-                      "hle_fs_readfile_retry: no 'int reprep = 0' declaration in h_fs_ReadFile.\n"
-                      "This engine revision differs from the one this fix was written against.\n"
-                      "Refusing to produce an unpatched build.")
-              text = text[:m.end()] + "\n" + m.group("indent") + DECL_ADDED + text[m.end():]
-              notes.append("declared retry state next to reprep")
+              # Keep retry accounting local to a single read_at call and count stalls per offset.
+              decl = re.search(r"(?m)^(?P<indent>[ \t]*)size_t got = 0;\s*$", body)
+              if not decl:
+                  raise SystemExit("hle_fs_readfile_retry: no got counter in read_at(); refusing to edit.")
+              state = ("\n" + decl.group("indent") + "long reprep_at = -1, reprep_total = 0; unsigned reprep_notes = 0; "
+                       "/* REPREP: retry state local to read_at */")
+              body = body[:decl.end()] + state + body[decl.end():]
 
-              # 2. Replace the flat-budget retry with the converging one.
-              start = re.search(r"if \(errno == EFAULT && reprep\+\+ < (?P<n>\d+)\) \{", text)
-              if not start:
-                  raise SystemExit(
-                      "hle_fs_readfile_retry: no 'errno == EFAULT && reprep++ < N' retry block in h_fs_ReadFile.\n"
-                      "Refusing to produce an unpatched build.")
-              end = text.index("continue; }", start.end()) + len("continue; }")
-              text = text[:start.start()] + RETRY_BLOCK + text[end:]
-              notes.append("retry budget %s -> %d per stalled offset (cap %d per call); an unreadable span is now returned "
-                           "zero-filled instead of failing the call" % (start.group("n"), BUDGET, TOTAL_BUDGET))
+              # Locate the upstream helper's actual pointer-counter retry pattern.
+              retry = re.search(r"if \(errno == EFAULT && \((?P<ptr>\*reprep)\)\+\+ < (?P<n>\d+)\) \{", body)
+              if not retry:
+                  raise SystemExit("hle_fs_readfile_retry: no 'errno == EFAULT && (*reprep)++ < N' block in read_at(); refusing to edit.")
+              stale = re.search(r"if \(errno == EFAULT\) \{", body[retry.end():])
+              if not stale:
+                  raise SystemExit("hle_fs_readfile_retry: no following EFAULT diagnostic block in read_at(); refusing to edit.")
+              stale_start = retry.end() + stale.start()
+              # Match this diagnostic block's braces and require its VM-region diagnostic before replacing it.
+              brace = body.find("{", stale_start)
+              depth = 0; stale_end = -1
+              for i in range(brace, len(body)):
+                  if body[i] == "{": depth += 1
+                  elif body[i] == "}":
+                      depth -= 1
+                      if depth == 0:
+                          stale_end = i + 1; break
+              if stale_end < 0 or "vm_region_64" not in body[stale_start:stale_end]:
+                  raise SystemExit("hle_fs_readfile_retry: EFAULT diagnostic differs from audited source; refusing to edit.")
 
-              # 3. The old failure log that followed the retry is now unreachable: drop it
-              #    (its diagnostics live inside the new block).
-              stale = text.find("if (errno == EFAULT) {", end)
-              if stale >= 0:
-                  stale_end = span_end(text, stale)
-                  if "vm_region_64" not in text[stale:stale_end]:
-                      raise SystemExit("hle_fs_readfile_retry: found an EFAULT branch this fix does not recognise; refusing to edit.")
-                  stripped = text[stale_end:].lstrip()   # the branch is gone: drop its line's indentation too
-                  # The line that followed (the generic pread error return) sits at the same depth
-                  # as the branch above it; re-indent it there.
-                  if stripped.startswith("return err_res"):
-                      stripped = " " * 12 + stripped
-                  head = text[:stale].rstrip(" \t")   # also drop the removed branch line's own indent
-                  text = head + stripped
-                  notes.append("removed the now-unreachable EFAULT failure log")
-
-              # Post-conditions: this file is compiled, so a structurally wrong edit must stop here
-              # rather than fail the iOS build an hour later.
+              block = """if (errno == EFAULT) {   /* REPREP: bounded retries for the graphics layer's re-protected guest pages */
+                          if ((long)got != reprep_at) { *reprep = 0; reprep_at = (long)got; }
+                          if ((*reprep)++ < 512 && reprep_total++ < 2048) {
+                              dm_guest_write_prepare((uint8_t *)buf + got, sz - got); continue; }
+                          if (reprep_notes++ < 4) {
+                              vm_address_t ra = (vm_address_t)((uint8_t *)buf + got); vm_size_t rs = 0; vm_region_basic_info_data_64_t vi; mach_msg_type_number_t cnt = VM_REGION_BASIC_INFO_COUNT_64; mach_port_t obj = MACH_PORT_NULL;
+                              kern_return_t kr = vm_region_64(mach_task_self(), &ra, &rs, VM_REGION_BASIC_INFO_64, (vm_region_info_t)&vi, &cnt, &obj);
+                              LOG("[RED] fs ReadFile into %p+%#zx failed at +%#zx (EFAULT) after %d retries: VM region %#lx+%#lx protection %d%s -- returning the span zero-filled",
+                                  buf, sz, got, *reprep, (unsigned long)ra, (unsigned long)rs, kr == KERN_SUCCESS ? vi.protection : -1, kr == KERN_SUCCESS ? "" : " (none)"); }
+                          else LOG("[RED] fs ReadFile into %p+%#zx: page at +%#zx stayed read-only after %d retries (zero-filled)", buf, sz, got, *reprep);
+                          memset((uint8_t *)buf + got, 0, sz - got);
+                          got = sz; *got_out = got; return RES_OK;
+                      }"""
+              body = body[:retry.start()] + block + body[stale_end:]
+              text = text[:fn] + body + text[fn_end:]
               if balance(text) != before:
-                  raise SystemExit("hle_fs_readfile_retry: brace balance changed; refusing to write a broken file.")
-              if text.count('err_res("pread"') != keeps:
-                  raise SystemExit("hle_fs_readfile_retry: the pread failure return was lost; refusing to write a broken file.")
-              if text.count("{ \n") or "\n\n\n\n" in text:
-                  raise SystemExit("hle_fs_readfile_retry: formatting damage detected; refusing to write a broken file.")
+                  raise SystemExit("hle_fs_readfile_retry: brace balance changed; refusing to write.")
+              if text.count("REPREP") < 2 or "errno == EFAULT && (*reprep)++" in text:
+                  raise SystemExit("hle_fs_readfile_retry: post-check failed; refusing to write.")
+              notes.append("patched read_at(): up to 512 retries per stalled offset, 2048 total; audited EFAULT fallback zero-fills the unreadable tail")
               return text, notes
 
 

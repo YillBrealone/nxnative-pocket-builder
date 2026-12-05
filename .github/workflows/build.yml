@@ -2201,9 +2201,11 @@ jobs:
               )
               # Keep all current rows but organise them into four nested sections.
               # Replace only the menu construction; row actions and persistence remain intact.
-              menu_start = txt.find("private func gameMenuItems() -> [UIMenuElement] {")
-              row_start = txt.find("private func gameMenuRow(", menu_start)
-              assert menu_start >= 0 and row_start > menu_start, "Swift game menu changed; cannot organise it safely"
+              menu_match = re.search(r"(?m)^[ \\t]*(?P<access>private\\s+)?func gameMenuItems\\(\\) -> \\[UIMenuElement\\] \\{", txt)
+              row_match = re.search(r"(?m)^[ \\t]*(?:private\\s+)?func gameMenuRow\\(", txt[menu_match.end():] if menu_match else "")
+              assert menu_match and row_match, "Swift game menu changed; cannot organise it safely"
+              menu_start = menu_match.start()
+              row_start = menu_match.end() + row_match.start()
               organised_menu = '''private func gameMenuItems() -> [UIMenuElement] {
               let names = ["2D Controls (Simple)", "3D Controls (Full)", "Tap (Touchscreen)"]
               let layouts = (0..<3).map { l in
@@ -2233,6 +2235,8 @@ jobs:
           }
 
           '''
+              if menu_match.group("access") is None:
+                  organised_menu = organised_menu.replace("private func gameMenuItems()", "func gameMenuItems()", 1)
               old_menu = txt[menu_start:row_start]
               # NX2Apple adds a Quit prompt to its menu; keep it under Other Settings.
               if 'dm_quit_menu()' in old_menu:

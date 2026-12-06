@@ -2862,7 +2862,9 @@ jobs:
                   setting_note_anchor = '        if fixed { a.subtitle = "Set in env.txt" }'
                   if setting_note_anchor in s:
                       s=once(s, setting_note_anchor, '        a.subtitle = fixed ? "Set by environment override" : (s.note.isEmpty ? nil : s.note)', 'Swift setting note')
-                  elif 'if fixed { a.subtitle = GameMenuText.fixedSetting.text }' not in s:
+                  elif 'if fixed { a.subtitle = GameMenuText.fixedSetting.text }' in s:
+                      s=once(s, '        if fixed { a.subtitle = GameMenuText.fixedSetting.text }', '        a.subtitle = fixed ? GameMenuText.fixedSetting.text : (s.note.isEmpty ? nil : s.note)', 'Swift setting note')
+                  else:
                       raise RuntimeError('Unknown Swift toggle-note renderer')
                   if 'children: rActs)' in s:
                       s=once(s, 'return UIMenu(title: menuLabel, options: .singleSelection, children: rActs)', 'return UIMenu(title: menuLabel, subtitle: fixed ? "Set by environment override" : (s.note.isEmpty ? nil : s.note), options: .singleSelection, children: rActs)', 'Swift range note')
@@ -2871,8 +2873,13 @@ jobs:
                   choice_note_anchor = 'subtitle: fixed ? "\\(current), set in env.txt" : nil, options: .singleSelection, children: actions)'
                   if choice_note_anchor in s:
                       s=once(s, choice_note_anchor, 'subtitle: fixed ? "\\(current), set by environment override" : (s.note.isEmpty ? nil : s.note), options: .singleSelection, children: actions)', 'Swift choice note')
-                  elif 'GameMenuText.currentSetInEnvFile.formatted(current)' not in s:
+                  elif 'GameMenuText.currentSetInEnvFile.formatted(current)' in s:
+                      s=once(s, 'subtitle: fixed ? GameMenuText.currentSetInEnvFile.formatted(current) : nil', 'subtitle: fixed ? GameMenuText.currentSetInEnvFile.formatted(current) : (s.note.isEmpty ? nil : s.note)', 'Swift choice note')
+                  else:
                       raise RuntimeError('Unknown Swift choice-note renderer')
+                  range_menu_anchor = 'return UIMenu(title: menuLabel, options: .singleSelection, children: actions)'
+                  if range_menu_anchor in s:
+                      s=once(s, range_menu_anchor, 'return UIMenu(title: menuLabel, subtitle: s.note.isEmpty ? nil : s.note, options: .singleSelection, children: actions)', 'Swift range note')
                   result[p]=s
               else:
                   p='dm/ios/Sources/DmGamepad.m';s=original[p]

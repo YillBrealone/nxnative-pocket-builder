@@ -2249,10 +2249,14 @@ jobs:
               txt = txt.replace(row_marker, row_marker + '''
               let liveRows: Set<String> = ["DM_ASPECT_MODE", "DM_OPMODE", "DM_SHOW_FPS", "DM_METAL_HUD", "DM_TOUCH_SIZE", "DM_TOUCH_STICK", "DM_PAD_MAP", "DM_PAD_MERGE", "DM_TOUCH_HAPTICS", "DM_RUMBLE"]
               let menuLabel = liveRows.contains(s.env) && dm_setting_live(s.env, nil) ? s.label : s.label + " (Next launch)"''', 1)
-              # Only the row-rendering function follows this marker.
+              # Restrict the restart-only label rewrite to gameMenuRow; later range functions
+              # do not declare menuLabel and must retain their own in-scope setting label.
               before_rows, rows_code = txt.split("private func gameMenuRow(", 1)
-              rows_code = rows_code.replace('title: s.label', 'title: menuLabel')
-              txt = before_rows + "private func gameMenuRow(" + rows_code
+              row_parts = rows_code.split("\nprivate func gameMenuRange(", 1)
+              assert len(row_parts) == 2, "Swift range renderer changed; refusing a broad title rewrite"
+              row_code, range_code = row_parts
+              row_code = row_code.replace('title: s.label', 'title: menuLabel')
+              txt = before_rows + "private func gameMenuRow(" + row_code + "\nprivate func gameMenuRange(" + range_code
               game_menu_swift.write_text(txt, encoding="utf-8")
           PY
 
@@ -2877,9 +2881,9 @@ jobs:
                       s=once(s, 'subtitle: fixed ? GameMenuText.currentSetInEnvFile.formatted(current) : nil', 'subtitle: fixed ? GameMenuText.currentSetInEnvFile.formatted(current) : (s.note.isEmpty ? nil : s.note)', 'Swift choice note')
                   else:
                       raise RuntimeError('Unknown Swift choice-note renderer')
-                  range_menu_anchor = 'return UIMenu(title: menuLabel, options: .singleSelection, children: actions)'
+                  range_menu_anchor = 'return UIMenu(title: s.label, options: .singleSelection, children: actions)'
                   if range_menu_anchor in s:
-                      s=once(s, range_menu_anchor, 'return UIMenu(title: menuLabel, subtitle: s.note.isEmpty ? nil : s.note, options: .singleSelection, children: actions)', 'Swift range note')
+                      s=once(s, range_menu_anchor, 'return UIMenu(title: s.label, subtitle: s.note.isEmpty ? nil : s.note, options: .singleSelection, children: actions)', 'Swift range note')
                   result[p]=s
               else:
                   p='dm/ios/Sources/DmGamepad.m';s=original[p]

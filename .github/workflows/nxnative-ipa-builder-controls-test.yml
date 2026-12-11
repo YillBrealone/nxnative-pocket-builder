@@ -131,7 +131,7 @@ jobs:
           repository: LNPANDY/NX2Apple
           persist-credentials: false
           # Audited for the experimental editor patch; main remains unpinned.
-          ref: 4ab27a53ccb25545fc72dde841320ce5010c399d
+          ref: 1e09b00a8f1f3e5d682e341be52c19348c4b8f2b
 
       - name: Checkout standard nxnative version
         if: inputs.device == 'iPhone 15 Pro/Pro Max or newer (standard)'

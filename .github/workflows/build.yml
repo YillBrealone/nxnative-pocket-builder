@@ -149,7 +149,7 @@ jobs:
           repository: widmonstertony/nxnative
           persist-credentials: false
           # Keep the legacy renderer and its shader translator on the same tested source revision.
-          ref: b5ac83de5c3c01ab30b3e0dbac8eaf32fe2f9b14
+          ref: d5d3b1cd252d14b09c2556dc226a785f69739598
 
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0

@@ -131,7 +131,7 @@ jobs:
           repository: LNPANDY/NX2Apple
           persist-credentials: false
           # Pin the engine used to audit the Final Fantasy disk-saving safeguards.
-          ref: 3739300556114bcb51937a62c7392464b1196939
+          ref: 56b330708cb7361ee87d3d6edfdb7b99b00e8626
 
       - name: Checkout standard nxnative version
         if: inputs.device == 'iPhone 15 Pro/Pro Max or newer (standard)'

@@ -139,7 +139,7 @@ jobs:
         with:
           repository: seedds/nxnative
           persist-credentials: false
-          ref: 20b59b6e59a9b8f060c19cd3894dacf4e5f4d68a
+          ref: 8b34749a11cab9404cb9210a6efddaac72ee15a5
 
       - name: Checkout Metal 3 + BC fallback version (2020 iPad Pro / iPhone 15 or older)
         if: inputs.device == 'iPad (2020 A12Z) / iPhone 15 or older (Metal 3 + BC fallback)'
